@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#1e1b4b" />
   <title>Laser Quiz</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>window.QUIZ_GAME_SERVER = "__QUIZ_GAME_SERVER__";</script>
   <script src="/static/qrcode.min.js"></script>
   <script src="/static/confetti.browser.min.js"></script>
   <style>
@@ -238,8 +239,29 @@
   const params = new URLSearchParams(window.location.search);
   const ROOM_PARAM = (params.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5);
   const TV_AUTH_PARAM = (params.get("tv_auth") || "").trim().replace(/[^A-Za-z0-9._-]/g, "");
-  const WS_BASE = (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
-  const IS_VERCEL_HOST = /\.vercel\.app$/i.test(location.hostname);
+  // Serveur de jeu : même origine par défaut. Sur Vercel, GAME_SERVER_URL (injecté
+  // par le serveur) pointe vers le serveur de jeu Render : Vercel sert seulement
+  // les pages et la vidéo, Render garde l'état des salles en temps réel.
+  const GAME_SERVER = /^https?:\/\//i.test(String(window.QUIZ_GAME_SERVER || ""))
+    ? String(window.QUIZ_GAME_SERVER).trim().replace(/\/+$/, "")
+    : "";
+  const API_BASE = GAME_SERVER;
+  const WS_BASE = GAME_SERVER
+    ? GAME_SERVER.replace(/^http/i, "ws")
+    : (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
+  const IS_VERCEL_HOST = !GAME_SERVER && /\.vercel\.app$/i.test(location.hostname);
+  if (API_BASE) {
+    // Garde le serveur de jeu Render éveillé tant qu'un écran est ouvert
+    // (le plan gratuit s'endort après 15 min sans requête HTTP).
+    setInterval(() => {
+      fetch(API_BASE + "/health", { cache: "no-store" }).catch(() => {});
+    }, 14 * 60 * 1000);
+    // Liens directs vers l'API (ex. export CSV) : redirigés vers le serveur de jeu.
+    document.addEventListener("click", (e) => {
+      const a = e.target && e.target.closest && e.target.closest('a[href^="/api/"]');
+      if (a) a.setAttribute("href", API_BASE + a.getAttribute("href"));
+    }, true);
+  }
 
   function renderQRCode(box, text, size = 256) {
     if (!box || !text) return;
@@ -473,7 +495,7 @@
       pbStatusText = "Actualisation…";
       setText("pb-regie-status", `${store.name} : actualisation…`);
       try {
-        const res = await fetch(`/api/photobooth?url=${encodeURIComponent(store.url)}&limit=18&order=${encodeURIComponent(pbOpts.order)}&force=${force ? 1 : 0}`);
+        const res = await fetch(API_BASE + `/api/photobooth?url=${encodeURIComponent(store.url)}&limit=18&order=${encodeURIComponent(pbOpts.order)}&force=${force ? 1 : 0}`);
         const data = await res.json();
         if (!res.ok || !data.ok) throw new Error(data.detail || "Erreur chargement galerie");
         pbPhotos = Array.isArray(data.photos) ? data.photos : [];
@@ -833,7 +855,7 @@
         return;
       }
       try {
-        const res = await fetch("/api/auth/page-lock", {
+        const res = await fetch(API_BASE + "/api/auth/page-lock", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: adminToken, enabled: !pageLockEnabled }),
@@ -851,7 +873,7 @@
       const new_password = $("pwd-new-input").value;
       setText("pwd-feedback", "");
       try {
-        const res = await fetch("/api/auth/change-password", {
+        const res = await fetch(API_BASE + "/api/auth/change-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: adminToken, target_user, new_password }),
@@ -1090,13 +1112,25 @@
       }
     }
 
+    // Diagnostic Vercel : chaque instance serveur garde sa propre copie de la salle.
+    let lastServerInstance = null;
+    function noteServerInstance(state) {
+      const inst = state && state.instance;
+      if (!inst) return;
+      if (lastServerInstance && inst !== lastServerInstance) {
+        console.warn(`[quiz] Changement d'instance serveur : ${lastServerInstance} -> ${inst} (phase ${state.phase}, question ${state.q_index + 1})`);
+      }
+      lastServerInstance = inst;
+    }
+
     async function pollTvHttpOnce() {
       try {
         const qs = `?account_token=${encodeURIComponent(accountToken)}` + (roomCode ? `&room=${encodeURIComponent(roomCode)}` : "");
-        const res = await fetch(`/api/tv/state${qs}`, { cache: "no-store" });
+        const res = await fetch(API_BASE + `/api/tv/state${qs}`, { cache: "no-store" });
         const data = await res.json();
         if (res.ok && data && data.ok) {
           setText("conn", "🟢 Connecté");
+          noteServerInstance(data.state);
           applyTvPayload(data.room, data.state);
         }
       } catch (_) {
@@ -1161,7 +1195,7 @@
         return;
       }
       if (httpMode) {
-        fetch("/api/tv/cmd", {
+        fetch(API_BASE + "/api/tv/cmd", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ room: roomCode, account_token: accountToken, type, ...extra }),
@@ -1214,7 +1248,7 @@
       box.innerHTML = `<div class="text-xs text-slate-600 font-bold py-6 text-center">QR…</div>`;
       pairTimers[containerId] = -1;
       try {
-        const res = await fetch("/api/auth/pair-create", {
+        const res = await fetch(API_BASE + "/api/auth/pair-create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ room: roomCode, target }),
@@ -1239,7 +1273,7 @@
             return;
           }
           try {
-            const stRes = await fetch(`/api/auth/pair-status?code=${encodeURIComponent(data.pair_code)}&consume=1`);
+            const stRes = await fetch(API_BASE + `/api/auth/pair-status?code=${encodeURIComponent(data.pair_code)}&consume=1`);
             const st = await stRes.json();
             if (!st.ok && st.expired) {
               if (isPairingVisible(containerId)) startPairingQR(target, containerId);
@@ -1315,7 +1349,7 @@
       const password = $("lock-pass").value || "";
       setText("lock-err", "");
       try {
-        const res = await fetch("/api/auth/login", {
+        const res = await fetch(API_BASE + "/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username, password, target: "page" }),
@@ -1350,7 +1384,7 @@
       const password = $("admin-pass").value || "";
       setText("admin-login-err", "");
       try {
-        const res = await fetch("/api/auth/login", {
+        const res = await fetch(API_BASE + "/api/auth/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ username, password, target: "regie" }),
@@ -1393,7 +1427,7 @@
         return;
       }
       try {
-        const res = await fetch("/api/auth/change-password", {
+        const res = await fetch(API_BASE + "/api/auth/change-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ token: pendingChangeToken, new_password }),
@@ -1430,7 +1464,7 @@
     async function checkInitialAuth() {
       try {
         const qs = `user_token=${encodeURIComponent(userToken)}&admin_token=${encodeURIComponent(adminToken)}`;
-        const res = await fetch(`/api/auth/status?${qs}`);
+        const res = await fetch(API_BASE + `/api/auth/status?${qs}`);
         const data = await res.json();
         if (res.ok && data.ok) {
           pageLockEnabled = !!data.page_lock_enabled;
@@ -2098,7 +2132,7 @@
 
     async function pollPlayerHttpOnce() {
       try {
-        const res = await fetch(`/api/player/state?room=${encodeURIComponent(code)}&player_id=${encodeURIComponent(pid)}`, { cache: "no-store" });
+        const res = await fetch(API_BASE + `/api/player/state?room=${encodeURIComponent(code)}&player_id=${encodeURIComponent(pid)}`, { cache: "no-store" });
         const data = await res.json();
         if (!data) return;
         if (data.error) {
@@ -2157,7 +2191,7 @@
         return;
       }
       if (httpMode) {
-        fetch("/api/player/cmd", {
+        fetch(API_BASE + "/api/player/cmd", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ room: code, player_id: pid, ...o }),
@@ -2546,7 +2580,7 @@
             img.onerror = () => resolve(null);
             img.src = src;
           });
-          return trySrc("/api/logo", false).then(img => img || trySrc(LOGO_URL, true));
+          return trySrc(API_BASE + "/api/logo", !!API_BASE).then(img => img || trySrc(LOGO_URL, true));
         }
 
         async function makeShareCardBlob() {
@@ -2715,7 +2749,7 @@
           if (new_password !== conf) { setText("ma-err", "Les deux mots de passe ne correspondent pas."); return; }
           if (new_password.trim().length < 4) { setText("ma-err", "Minimum 4 caractères requis."); return; }
           try {
-            const r = await fetch("/api/auth/change-password", {
+            const r = await fetch(API_BASE + "/api/auth/change-password", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ token: pendingToken, new_password }),
@@ -2727,7 +2761,7 @@
           return;
         }
         try {
-          const r = await fetch("/api/auth/login", {
+          const r = await fetch(API_BASE + "/api/auth/login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ username: ($("ma-user").value || "").trim(), password: $("ma-pass").value || "", target: "regie" }),
@@ -2939,7 +2973,7 @@
           return;
         }
         if (regieHttpMode) {
-          fetch("/api/tv/cmd", {
+          fetch(API_BASE + "/api/tv/cmd", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ room: roomCode, type, ...extra }),
@@ -3010,7 +3044,7 @@
         if (regieHttpTimer) return;
         const tick = async () => {
           try {
-            const res = await fetch(`/api/tv/state?room=${encodeURIComponent(roomCode)}`, { cache: "no-store" });
+            const res = await fetch(API_BASE + `/api/tv/state?room=${encodeURIComponent(roomCode)}`, { cache: "no-store" });
             const data = await res.json();
             if (res.ok && data && data.ok && data.state) {
               setText("mregie-conn", "🟢 Connecté");
@@ -3082,7 +3116,7 @@
           const qbox = $("mr-inline-qr");
           qbox.innerHTML = `<div class="text-xs text-slate-600 font-bold py-6 text-center">QR…</div>`;
           try {
-            const res = await fetch("/api/auth/pair-create", {
+            const res = await fetch(API_BASE + "/api/auth/pair-create", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ room: roomCode, target: "regie" }),
@@ -3161,7 +3195,7 @@
       $("mr-pwd-save").onclick = async () => {
         setText("mr-pwd-fb", "");
         try {
-          const res = await fetch("/api/auth/change-password", {
+          const res = await fetch(API_BASE + "/api/auth/change-password", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ token: adminToken, target_user: $("mr-pwd-user").value, new_password: $("mr-pwd-val").value }),
@@ -3333,7 +3367,7 @@
           if (new_password.trim().length < 4) { setText("staff-err", "Minimum 4 caractères requis."); return; }
         }
         try {
-          const res = await fetch("/api/auth/pair-login", {
+          const res = await fetch(API_BASE + "/api/auth/pair-login", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ pair_code: TV_AUTH_PARAM, username, password, new_password }),
@@ -3368,7 +3402,7 @@
 
     (async function bootStaffAuth() {
       try {
-        const res = await fetch(`/api/auth/pair-status?code=${encodeURIComponent(TV_AUTH_PARAM)}`);
+        const res = await fetch(API_BASE + `/api/auth/pair-status?code=${encodeURIComponent(TV_AUTH_PARAM)}`);
         const d = await res.json();
         if (!res.ok || !d.ok || d.expired) {
           renderExpired();

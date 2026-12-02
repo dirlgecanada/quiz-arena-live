@@ -1,0 +1,28 @@
+name: Garder le serveur Render éveillé
+
+# Le plan gratuit Render endort le service après 15 min sans requête.
+# Ce ping toutes les 14 min le garde actif même quand aucun écran n'est ouvert.
+# Réglage : Settings → Secrets and variables → Actions → Variables →
+#   GAME_SERVER_URL = https://<service>.onrender.com
+on:
+  schedule:
+    - cron: "*/14 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /health
+        env:
+          GAME_SERVER_URL: ${{ vars.GAME_SERVER_URL }}
+        run: |
+          if [ -z "$GAME_SERVER_URL" ]; then
+            echo "Variable GAME_SERVER_URL non définie : rien à faire."
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 "${GAME_SERVER_URL%/}/health"
