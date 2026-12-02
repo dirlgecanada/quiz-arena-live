@@ -1181,6 +1181,12 @@
           localStorage.setItem("qal_tv_room", roomCode);
           resolveRoomReady(roomCode);
         } else if (msg.type === "state") {
+          // La salle à laquelle la connexion est attachée fait foi.
+          if (msg.room && msg.room !== roomCode) {
+            lastKey = ""; miniQrFor = "";
+            roomCode = msg.room;
+            localStorage.setItem("qal_tv_room", roomCode);
+          }
           state = msg;
           render();
         }
@@ -1272,11 +1278,11 @@
         }
         // QR arrêté entre-temps (ex. écran débloqué) : sa salle ne doit pas remplacer celle de la TV.
         if (pairTimers[containerId] !== -1) return;
-        if (data.room && data.room !== roomCode) {
+        // Avant la connexion de la TV seulement : le QR fixe la salle à rejoindre.
+        // Ensuite, c'est la salle de la connexion en cours qui fait foi.
+        if (!tvStarted && data.room && data.room !== roomCode) {
           roomCode = data.room;
           localStorage.setItem("qal_tv_room", roomCode);
-          // La connexion temps réel doit suivre la même salle que le QR.
-          if (ws && ws.readyState === WebSocket.OPEN) ws.close();
         }
         const authUrl = `${window.location.origin}/?tv_auth=${encodeURIComponent(data.pair_code)}&target=${encodeURIComponent(target)}`;
         renderQRCode(box, authUrl, 256);
