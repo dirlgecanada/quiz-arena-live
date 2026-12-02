@@ -220,6 +220,8 @@
     "Cinéma & Pop Culture": "🎬",
     "Arts, Musique & Littérature": "🎨",
     "Sport & Gastronomie": "🏅",
+    "Desjardins": "🐝",
+    "Québec": "⚜️",
     "Mix Aléatoire": "🎲"
   };
   const CAT_LABELS_EN = {
@@ -308,6 +310,8 @@
     let wakeLock = null;
     let userToken = localStorage.getItem("qal_user_token") || "";
     let adminToken = localStorage.getItem("qal_admin_token") || "";
+    // Compte connecté sur la page TV : détermine les quiz proposés (ex. compte Desjardins).
+    let accountToken = localStorage.getItem("qal_account_token") || "";
     let pageLockEnabled = true;
     let pageUnlocked = false;
     let adminAuthed = false;
@@ -645,6 +649,7 @@
             <div id="pwd-manage-panel" class="hidden bg-slate-950/70 border border-white/10 rounded-xl p-2.5 flex flex-col gap-2">
               <select id="pwd-target-user" class="w-full rounded-lg bg-slate-800 border border-white/15 px-2.5 py-1.5 text-xs font-bold text-white outline-none">
                 <option value="LGE">Utilisateur : LGE (Page Quiz)</option>
+                <option value="Desjardins">Utilisateur : Desjardins (Page Quiz)</option>
                 <option value="AdminLGE">Utilisateur : AdminLGE (Régie)</option>
               </select>
               <input id="pwd-new-input" type="password" placeholder="Nouveau mot de passe (min. 4 car.)" class="w-full rounded-lg bg-slate-800 border border-white/15 px-2.5 py-1.5 text-xs text-white outline-none" />
@@ -1074,7 +1079,7 @@
 
     async function pollTvHttpOnce() {
       try {
-        const qs = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+        const qs = `?account_token=${encodeURIComponent(accountToken)}` + (roomCode ? `&room=${encodeURIComponent(roomCode)}` : "");
         const res = await fetch(`/api/tv/state${qs}`, { cache: "no-store" });
         const data = await res.json();
         if (res.ok && data && data.ok) {
@@ -1101,7 +1106,7 @@
         startTvHttpPolling();
         return;
       }
-      const qs = roomCode ? `?room=${encodeURIComponent(roomCode)}` : "";
+      const qs = `?account_token=${encodeURIComponent(accountToken)}` + (roomCode ? `&room=${encodeURIComponent(roomCode)}` : "");
       let opened = false;
       try {
         ws = new WebSocket(`${WS_BASE}/ws/tv${qs}`);
@@ -1146,7 +1151,7 @@
         fetch("/api/tv/cmd", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ room: roomCode, type, ...extra }),
+          body: JSON.stringify({ room: roomCode, account_token: accountToken, type, ...extra }),
         })
           .then(r => r.json())
           .then(data => {
@@ -1154,6 +1159,12 @@
           })
           .catch(() => {});
       }
+    }
+
+    function setAccountToken(token) {
+      accountToken = token || "";
+      localStorage.setItem("qal_account_token", accountToken);
+      send("SET_ACCOUNT", { token: accountToken });
     }
 
     function stopPairingQR(containerId) {
@@ -1226,6 +1237,7 @@
               stopPairingQR(containerId);
               userToken = st.token;
               localStorage.setItem("qal_user_token", userToken);
+              if (target === "page") setAccountToken(st.token);
               pageUnlocked = true;
               if (st.role === "admin") {
                 adminToken = st.token;
@@ -1306,6 +1318,7 @@
         }
         userToken = data.token || "";
         localStorage.setItem("qal_user_token", userToken);
+        setAccountToken(userToken);
         if (data.role === "admin") {
           adminToken = data.token || "";
           localStorage.setItem("qal_admin_token", adminToken);
@@ -2878,6 +2891,7 @@
               <div id="mr-pwd-panel" class="hidden bg-slate-950/70 border border-white/10 rounded-xl p-2.5 flex flex-col gap-2">
                 <select id="mr-pwd-user" class="w-full rounded-xl bg-slate-800 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none">
                   <option value="LGE">Utilisateur : LGE (Page Quiz)</option>
+                  <option value="Desjardins">Utilisateur : Desjardins (Page Quiz)</option>
                   <option value="AdminLGE">Utilisateur : AdminLGE (Régie)</option>
                 </select>
                 <input id="mr-pwd-val" type="password" placeholder="Nouveau mot de passe (min. 4 car.)" class="w-full rounded-xl bg-slate-800 border border-white/15 px-3 py-2 text-xs text-white outline-none" />
