@@ -666,6 +666,9 @@
           <button id="regie-up-bot" class="flex-1 bg-white/15 hover:bg-white/25 active:scale-95 rounded-xl py-2 text-xs font-bold">⬆️ Monter</button>
           <button id="regie-down-bot" class="flex-1 bg-white/15 hover:bg-white/25 active:scale-95 rounded-xl py-2 text-xs font-bold">⬇️ Descendre</button>
         </div>
+        <div class="shrink-0 px-3 pb-2.5 bg-slate-950/90 flex justify-center">
+          <button id="regie-logout" title="Se déconnecter et changer de session" class="text-[11px] font-bold opacity-60 hover:opacity-100 hover:text-rose-300 px-2 py-1">🚪 Log Out</button>
+        </div>
       </div>
 
       <div id="page-lock-overlay" class="hidden fixed inset-0 z-40 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
@@ -773,6 +776,16 @@
       }
       body.scrollTop += delta;
     }
+    function logoutSession() {
+      stopAllPairingQR();
+      setAccountToken("");
+      userToken = "";
+      adminToken = "";
+      for (const k of ["qal_user_token", "qal_admin_token", "qal_account_token"]) localStorage.removeItem(k);
+      setTimeout(() => location.reload(), 400);
+    }
+    $("regie-logout").onclick = logoutSession;
+
     $("regie-up-top").onclick = () => scrollRegie(-240);
     $("regie-down-top").onclick = () => scrollRegie(240);
     $("regie-up-bot").onclick = () => scrollRegie(-240);
