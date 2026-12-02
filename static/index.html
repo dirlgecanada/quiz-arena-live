@@ -251,6 +251,11 @@
     : (location.protocol === "https:" ? "wss://" : "ws://") + location.host;
   const IS_VERCEL_HOST = !GAME_SERVER && /\.vercel\.app$/i.test(location.hostname);
   if (API_BASE) {
+    // Garde le serveur de jeu Render éveillé tant qu'un écran est ouvert
+    // (le plan gratuit s'endort après 15 min sans requête HTTP).
+    setInterval(() => {
+      fetch(API_BASE + "/health", { cache: "no-store" }).catch(() => {});
+    }, 14 * 60 * 1000);
     // Liens directs vers l'API (ex. export CSV) : redirigés vers le serveur de jeu.
     document.addEventListener("click", (e) => {
       const a = e.target && e.target.closest && e.target.closest('a[href^="/api/"]');

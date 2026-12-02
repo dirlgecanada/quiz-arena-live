@@ -346,7 +346,10 @@ Réglages :
 - Render → CORS autorisé par défaut pour `https://quiz-arena-live.vercel.app` et ses aperçus (`quiz-arena-live-*.vercel.app`). Autre domaine : `CORS_ALLOW_ORIGINS=https://mon-domaine.com,https://autre.com`.
 - Sans `GAME_SERVER_URL`, tout fonctionne comme avant sur la même origine (Render seul, local).
 - `GET /health` indique `instance` (identifiant du processus) et `game_server`. Les logs `[quiz][instance=…]` tracent la création des salles et le démarrage des parties.
-- Plan gratuit Render : le service s'endort après ~15 min sans requête ; la première connexion peut prendre ~1 min. Une TV ouverte le garde éveillé.
+- Plan gratuit Render : le service s'endort après ~15 min sans requête ; la première connexion peut prendre ~1 min. Deux mécanismes le gardent éveillé :
+  - chaque page ouverte appelle `/health` toutes les 14 min ;
+  - le workflow [.github/workflows/keep-render-awake.yml](.github/workflows/keep-render-awake.yml) appelle `/health` toutes les 14 min, même sans écran ouvert. Il lit la variable de dépôt GitHub `GAME_SERVER_URL` (Settings → Secrets and variables → Actions → Variables) et ne fait rien si elle est absente. GitHub peut retarder les tâches planifiées de quelques minutes et les désactive après 60 jours sans activité sur le dépôt.
+  - 750 h gratuites par mois chez Render : un seul service allumé 24 h/24 tient (~744 h), pas deux.
 
 ### Configuration Render
 - **Build Command** : `pip install -r requirements.txt`
