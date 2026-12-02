@@ -1,0 +1,362 @@
+[
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "À quelle date la toute première caisse populaire a-t-elle été fondée ?",
+    "options": [
+      "1er juillet 1867",
+      "6 décembre 1900",
+      "24 juin 1908",
+      "1er janvier 1920"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Dans quelle ville est née la première caisse populaire ?",
+    "options": [
+      "Québec",
+      "Montréal",
+      "Lévis",
+      "Trois-Rivières"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Quel métier Alphonse Desjardins exerçait-il quand il a eu l'idée des caisses ?",
+    "options": [
+      "Notaire",
+      "Médecin de campagne",
+      "Sténographe des débats à la Chambre des communes",
+      "Marchand général"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "En 1897, un exemple entendu au Parlement scandalise Alphonse Desjardins. Lequel ?",
+    "options": [
+      "500 $ d'intérêts sur un prêt de 50 $",
+      "5 000 $ d'intérêts sur un prêt de 150 $",
+      "1 000 $ d'intérêts sur un prêt de 1 000 $",
+      "15 000 $ d'intérêts sur un prêt de 1 500 $"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Quel surnom Alphonse donnait-il à sa femme, Dorimène ?",
+    "options": [
+      "Ma présidente",
+      "Ma ministre des Finances",
+      "La gardienne du coffre",
+      "La reine de Lévis"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "De 1903 à 1906, Dorimène dirige la caisse de Lévis sans en avoir le titre officiel. Combien est-elle payée ?",
+    "options": [
+      "Rien du tout",
+      "50 $ par année",
+      "500 $ par année",
+      "1 000 $ par année"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Où la Caisse populaire de Lévis ouvre-t-elle ses portes le 23 janvier 1901 ?",
+    "options": [
+      "Au sous-sol de l'église",
+      "À l'hôtel de ville",
+      "Dans la maison des Desjardins",
+      "Au magasin général"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Combien la caisse a-t-elle recueilli à la fin de sa toute première journée ?",
+    "options": [
+      "2,64 $",
+      "26,40 $",
+      "264 $",
+      "2 640 $"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Lequel de ces pionniers européens a inspiré le modèle des caisses populaires ?",
+    "options": [
+      "Friedrich Wilhelm Raiffeisen",
+      "Adam Smith",
+      "John D. Rockefeller",
+      "Henry Ford"
+    ],
+    "answer": 0
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Dans quelle ville américaine Alphonse Desjardins a-t-il aidé à fonder la première coopérative de crédit des États-Unis, en 1908 ?",
+    "options": [
+      "Boston",
+      "Manchester (New Hampshire)",
+      "Burlington (Vermont)",
+      "Portland (Maine)"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Combien de membres et clients Desjardins compte-t-il ?",
+    "options": [
+      "Environ 2 millions",
+      "Environ 5 millions",
+      "Plus de 10 millions",
+      "Plus de 25 millions"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Combien de personnes travaillent chez Desjardins ?",
+    "options": [
+      "Environ 12 500",
+      "Environ 27 500",
+      "Environ 57 500",
+      "Environ 107 500"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Quel est l'actif total du Mouvement Desjardins ?",
+    "options": [
+      "51 milliards $",
+      "150 milliards $",
+      "510 milliards $",
+      "1 000 milliards $"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Combien de caisses Desjardins y a-t-il au Québec et en Ontario ?",
+    "options": [
+      "89",
+      "189",
+      "489",
+      "1 189"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Combien Desjardins a-t-il versé en ristournes à ses membres pour 2025 ?",
+    "options": [
+      "50 millions $",
+      "150 millions $",
+      "505 millions $",
+      "1,5 milliard $"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Selon le World Cooperative Monitor 2025, à quel rang mondial se classe Desjardins parmi les coopératives financières ?",
+    "options": [
+      "1er",
+      "8e",
+      "25e",
+      "50e"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Quel titre le magazine The Banker a-t-il décerné à Desjardins en 2025 ?",
+    "options": [
+      "Banque de l'année au Canada",
+      "Banque la plus ancienne du Canada",
+      "Meilleure application bancaire au monde",
+      "Banque la plus généreuse d'Amérique"
+    ],
+    "answer": 0
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "Quelle forme géométrique se cache dans le logo vert de Desjardins ?",
+    "options": [
+      "Un losange",
+      "Un hexagone, comme une alvéole de ruche",
+      "Un octogone",
+      "Un triangle"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "En quelle année le Complexe Desjardins, à Montréal, a-t-il été inauguré ?",
+    "options": [
+      "1967",
+      "1976",
+      "1986",
+      "1992"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Desjardins",
+    "difficulty": "standard",
+    "q": "En 2025, combien les employés, dirigeants et retraités de Desjardins ont-ils amassé lors de leur campagne de dons ?",
+    "options": [
+      "1 million $",
+      "5 millions $",
+      "11 millions $",
+      "50 millions $"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "En quelle année Samuel de Champlain a-t-il fondé la ville de Québec ?",
+    "options": [
+      "1534",
+      "1608",
+      "1642",
+      "1759"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Le Québec fournit en moyenne quelle part de la production mondiale de sirop d'érable ?",
+    "options": [
+      "Environ 25 %",
+      "Environ 50 %",
+      "Environ 73 %",
+      "Environ 95 %"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Dans quelle ville le Cirque du Soleil est-il né en 1984 ?",
+    "options": [
+      "Montréal",
+      "Québec",
+      "Baie-Saint-Paul",
+      "Trois-Rivières"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Combien de coupes Stanley les Canadiens de Montréal ont-ils remportées ?",
+    "options": [
+      "18",
+      "21",
+      "24",
+      "27"
+    ],
+    "answer": 2
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Dans quelle région du Québec la poutine est-elle apparue à la fin des années 1950 ?",
+    "options": [
+      "Saguenay–Lac-Saint-Jean",
+      "Centre-du-Québec",
+      "Gaspésie",
+      "Abitibi-Témiscamingue"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Quel accessoire emblématique Bonhomme Carnaval porte-t-il à la taille ?",
+    "options": [
+      "Une écharpe bleue",
+      "Une ceinture fléchée",
+      "Une cape rouge",
+      "Une ceinture de raquettes"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Combien de visites l'Expo 67 de Montréal a-t-elle accueillies en six mois ?",
+    "options": [
+      "Environ 5 millions",
+      "Environ 15 millions",
+      "Environ 30 millions",
+      "Plus de 50 millions"
+    ],
+    "answer": 3
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Quelle devise figure sur les plaques d'immatriculation du Québec depuis 1978 ?",
+    "options": [
+      "La belle province",
+      "Je me souviens",
+      "Unis dans la diversité",
+      "Fiers de nos racines"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Quel oiseau est l'emblème aviaire officiel du Québec ?",
+    "options": [
+      "Le plongeon huard",
+      "Le harfang des neiges",
+      "Le geai bleu",
+      "La mésange à tête noire"
+    ],
+    "answer": 1
+  },
+  {
+    "category": "Québec",
+    "difficulty": "standard",
+    "q": "Quel hôtel de Québec est souvent présenté comme l'hôtel le plus photographié au monde ?",
+    "options": [
+      "Le Château Frontenac",
+      "L'Hôtel de Glace",
+      "Le Manoir Richelieu",
+      "Le Reine Elizabeth"
+    ],
+    "answer": 0
+  }
+]

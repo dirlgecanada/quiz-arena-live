@@ -33,6 +33,10 @@ from fastapi.staticfiles import StaticFiles
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 QUESTIONS_FILE = BASE_DIR / "questions.json"
+# Quiz privés : visibles uniquement pour le compte indiqué, placés en tête de liste.
+ACCOUNT_QUESTION_FILES: dict[str, Path] = {
+    "Desjardins": BASE_DIR / "questions_desjardins.json",
+}
 IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
 WRITABLE_DIR = (
     Path(tempfile.gettempdir())
@@ -100,6 +104,7 @@ LAST_PUSH_STATUS: dict[str, Any] = {
 AUTH_CONFIG_FILE = WRITABLE_DIR / "auth_config.json"
 DEFAULT_LGE_PASSWORD = os.environ.get("LGE_DEFAULT_PASSWORD", "LGE2026")
 DEFAULT_ADMIN_PASSWORD = os.environ.get("ADMIN_DEFAULT_PASSWORD", "Admin2026!")
+DEFAULT_DESJARDINS_PASSWORD = os.environ.get("DESJARDINS_DEFAULT_PASSWORD", "LGE")
 _AUTH_SECRET = os.environ.get("LGE_AUTH_SECRET", "laser-quiz-lge-permanent-secret-2026")
 
 
@@ -110,6 +115,30 @@ def _hash_password(password: str, salt: str) -> str:
         salt.encode("utf-8"),
         100_000,
     ).hex()
+
+
+def _build_default_user(username: str, role: str, password: str) -> dict[str, Any]:
+    salt = hashlib.sha256(f"{_AUTH_SECRET}:{username}".encode("utf-8")).hexdigest()[:32]
+    return {
+        "username": username,
+        "role": role,
+        "salt": salt,
+        "password_hash": _hash_password(password, salt),
+        "must_change_password": False,
+    }
+
+
+# Comptes clients ajoutés automatiquement s'ils sont absents de auth_config.json.
+EXTRA_DEFAULT_USERS: list[tuple[str, str, str]] = [
+    ("Desjardins", "user", DEFAULT_DESJARDINS_PASSWORD),
+]
+
+
+def _ensure_extra_users(users: dict[str, Any]) -> None:
+    existing = {str(u).lower() for u in users}
+    for username, role, password in EXTRA_DEFAULT_USERS:
+        if username.lower() not in existing:
+            users[username] = _build_default_user(username, role, password)
 
 
 def _build_default_auth_state() -> dict[str, Any]:
@@ -131,6 +160,10 @@ def _build_default_auth_state() -> dict[str, Any]:
                 "salt": admin_salt,
                 "password_hash": _hash_password(DEFAULT_ADMIN_PASSWORD, admin_salt),
                 "must_change_password": False,
+            },
+            **{
+                username: _build_default_user(username, role, password)
+                for username, role, password in EXTRA_DEFAULT_USERS
             },
         },
     }
@@ -158,6 +191,7 @@ def _load_auth_state() -> dict[str, Any]:
                     for udata in users.values():
                         if isinstance(udata, dict):
                             udata["must_change_password"] = False
+                    _ensure_extra_users(users)
                     return {
                         "page_lock_enabled": bool(loaded.get("page_lock_enabled", True)),
                         "users": users,
@@ -209,6 +243,15 @@ def _verify_auth_token(
         return payload
     except Exception:
         return None
+
+
+def _account_from_token(token: str | None) -> str:
+    """Nom du compte d'une session valide (chaîne vide si absente ou invalide)."""
+    payload = _verify_auth_token(token)
+    if not payload:
+        return ""
+    user = _find_user(str(payload.get("u") or ""))
+    return str(user["username"]) if user else ""
 
 
 def _find_user(username: str) -> dict[str, Any] | None:
@@ -343,8 +386,8 @@ async def push_game_stats_async(payload: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # Questions
 # --------------------------------------------------------------------------- #
-def load_questions() -> list[dict[str, Any]]:
-    with QUESTIONS_FILE.open(encoding="utf-8") as f:
+def load_questions(path: Path = QUESTIONS_FILE) -> list[dict[str, Any]]:
+    with path.open(encoding="utf-8") as f:
         data = json.load(f)
     valid = []
     for item in data:
@@ -376,31 +419,54 @@ def load_questions() -> list[dict[str, Any]]:
                 }
             )
     if not valid:
-        raise RuntimeError("questions.json ne contient aucune question valide.")
+        raise RuntimeError(f"{path.name} ne contient aucune question valide.")
     return valid
 
 
 SYS_RNG = random.SystemRandom()
 MIX_CATEGORY = "Mix Aléatoire"
 
+class QuestionCatalog:
+    """Liste ordonnée des catégories d'un compte et index des questions."""
+
+    def __init__(self, questions: list[dict[str, Any]]):
+        self.questions = questions
+        base = list(dict.fromkeys(q["category"] for q in questions))
+        self.categories: list[str] = base + [MIX_CATEGORY]
+        self.by_category: dict[str, list[dict[str, Any]]] = {
+            cat: [q for q in questions if q["category"] == cat] for cat in base
+        }
+        self.by_category[MIX_CATEGORY] = list(questions)
+        self.by_cat_diff: dict[tuple[str, str], list[dict[str, Any]]] = {
+            (cat, diff): [
+                q for q in questions if q["category"] == cat and q["difficulty"] == diff
+            ]
+            for cat in base
+            for diff in ("standard", "debutant")
+        }
+        for diff in ("standard", "debutant"):
+            self.by_cat_diff[(MIX_CATEGORY, diff)] = [
+                q for q in questions if q["difficulty"] == diff
+            ]
+
+
 QUESTIONS = load_questions()
-BASE_CATEGORIES: list[str] = list(dict.fromkeys(q["category"] for q in QUESTIONS))
-CATEGORIES: list[str] = BASE_CATEGORIES + [MIX_CATEGORY]
-QUESTIONS_BY_CATEGORY: dict[str, list[dict[str, Any]]] = {
-    cat: [q for q in QUESTIONS if q["category"] == cat] for cat in BASE_CATEGORIES
+DEFAULT_CATALOG = QuestionCatalog(QUESTIONS)
+BASE_CATEGORIES: list[str] = [c for c in DEFAULT_CATALOG.categories if c != MIX_CATEGORY]
+CATEGORIES: list[str] = DEFAULT_CATALOG.categories
+QUESTIONS_BY_CATEGORY = DEFAULT_CATALOG.by_category
+QUESTIONS_BY_CAT_DIFF = DEFAULT_CATALOG.by_cat_diff
+
+# Catalogues privés : catégories du compte en premier, puis les catégories standard.
+ACCOUNT_CATALOGS: dict[str, QuestionCatalog] = {
+    username.lower(): QuestionCatalog(load_questions(path) + QUESTIONS)
+    for username, path in ACCOUNT_QUESTION_FILES.items()
+    if path.exists()
 }
-QUESTIONS_BY_CATEGORY[MIX_CATEGORY] = list(QUESTIONS)
-QUESTIONS_BY_CAT_DIFF: dict[tuple[str, str], list[dict[str, Any]]] = {
-    (cat, diff): [
-        q for q in QUESTIONS if q["category"] == cat and q["difficulty"] == diff
-    ]
-    for cat in BASE_CATEGORIES
-    for diff in ("standard", "debutant")
-}
-for _diff in ("standard", "debutant"):
-    QUESTIONS_BY_CAT_DIFF[(MIX_CATEGORY, _diff)] = [
-        q for q in QUESTIONS if q["difficulty"] == _diff
-    ]
+
+
+def catalog_for_account(username: str | None) -> QuestionCatalog:
+    return ACCOUNT_CATALOGS.get((username or "").strip().lower(), DEFAULT_CATALOG)
 
 
 # --------------------------------------------------------------------------- #
@@ -501,6 +567,8 @@ class Player:
 class Room:
     def __init__(self, code: str):
         self.code = code
+        self.account: str = ""
+        self.catalog: QuestionCatalog = DEFAULT_CATALOG
         self.phase = "LOBBY"
         self.duration = LOBBY_DURATION
         self.timer = LOBBY_DURATION
@@ -546,9 +614,28 @@ class Room:
         self.last_tick = time.monotonic()
         self.empty_since: float | None = None
 
+    def set_account(self, username: str | None) -> bool:
+        """Associe la salle au compte connecté sur la TV (catalogue de quiz)."""
+        account = (username or "").strip()
+        if account.lower() == self.account.lower():
+            return False
+        self.account = account
+        new_catalog = catalog_for_account(account)
+        if new_catalog is self.catalog:
+            return False
+        self.catalog = new_catalog
+        self.cat_index = 0
+        self.played_categories.clear()
+        self.seen_questions.clear()
+        for p in self.players.values():
+            if p.vote_category not in new_catalog.categories:
+                p.vote_category = None
+        return True
+
     @property
     def category(self) -> str:
-        return CATEGORIES[self.cat_index % len(CATEGORIES)]
+        cats = self.catalog.categories
+        return cats[self.cat_index % len(cats)]
 
     @property
     def next_category(self) -> str:
@@ -558,11 +645,11 @@ class Room:
             top = self._leading_voted_category(avail, counts)
             if top is not None:
                 return top
-        for offset in range(1, len(CATEGORIES) + 1):
-            candidate = CATEGORIES[(self.cat_index + offset) % len(CATEGORIES)]
+        for offset in range(1, len(self.catalog.categories) + 1):
+            candidate = self.catalog.categories[(self.cat_index + offset) % len(self.catalog.categories)]
             if candidate in avail:
                 return candidate
-        return CATEGORIES[(self.cat_index + 1) % len(CATEGORIES)]
+        return self.catalog.categories[(self.cat_index + 1) % len(self.catalog.categories)]
 
     # ----- connexions ----------------------------------------------------- #
     def has_connections(self) -> bool:
@@ -594,12 +681,12 @@ class Room:
         return bool(active) and all(p.answer is not None for p in active)
 
     def available_categories(self) -> list[str]:
-        avail = [c for c in CATEGORIES if c not in self.played_categories]
-        return avail if avail else list(CATEGORIES)
+        avail = [c for c in self.catalog.categories if c not in self.played_categories]
+        return avail if avail else list(self.catalog.categories)
 
     def vote_counts(self) -> dict[str, int]:
         avail = set(self.available_categories())
-        counts = {c: 0 for c in CATEGORIES}
+        counts = {c: 0 for c in self.catalog.categories}
         for p in self.joined_players():
             if p.is_connected and p.vote_category in avail:
                 counts[p.vote_category] += 1
@@ -633,7 +720,7 @@ class Room:
             if not_replaying >= len(self.last_game_players) / 2:
                 self.played_categories.clear()
                 self.last_game_players.clear()
-        if len(self.played_categories) >= len(CATEGORIES):
+        if len(self.played_categories) >= len(self.catalog.categories):
             self.played_categories.clear()
 
     def apply_votes(self) -> None:
@@ -646,10 +733,10 @@ class Room:
             if best is not None:
                 cur_votes = counts.get(self.category, 0) if self.category in avail else -1
                 if cur_votes < counts[best] or self.category not in avail:
-                    self.cat_index = CATEGORIES.index(best)
+                    self.cat_index = self.catalog.categories.index(best)
                 return
         if self.category not in avail:
-            self.cat_index = CATEGORIES.index(avail[0])
+            self.cat_index = self.catalog.categories.index(avail[0])
 
     # ----- bots de partie test --------------------------------------------- #
     def assign_bot_votes(self) -> None:
@@ -913,8 +1000,8 @@ class Room:
         _, _, is_beginner = self.beginner_stats()
         self.active_difficulty = "debutant" if is_beginner else "standard"
         pool = (
-            QUESTIONS_BY_CAT_DIFF.get((self.category, self.active_difficulty))
-            or QUESTIONS_BY_CATEGORY.get(self.category, QUESTIONS)
+            self.catalog.by_cat_diff.get((self.category, self.active_difficulty))
+            or self.catalog.by_category.get(self.category, self.catalog.questions)
         )
         self.questions = self._draw_questions(pool, min(QUESTIONS_PER_GAME, len(pool)))
         self.q_index = 0
@@ -1029,18 +1116,18 @@ class Room:
         enforce_available: bool = False,
     ) -> bool:
         target_idx = None
-        if isinstance(category, str) and category in QUESTIONS_BY_CATEGORY:
-            target_idx = CATEGORIES.index(category)
+        if isinstance(category, str) and category in self.catalog.by_category:
+            target_idx = self.catalog.categories.index(category)
         elif index is not None:
             try:
                 idx = int(index)
-                if 0 <= idx < len(CATEGORIES):
+                if 0 <= idx < len(self.catalog.categories):
                     target_idx = idx
             except (TypeError, ValueError):
                 pass
         if target_idx is None:
             return False
-        if enforce_available and CATEGORIES[target_idx] not in self.available_categories():
+        if enforce_available and self.catalog.categories[target_idx] not in self.available_categories():
             return False
         self.cat_index = target_idx
         return True
@@ -1365,7 +1452,7 @@ class Room:
             self.set_phase("QUESTION", QUESTION_DURATION)
         else:  # PODIUM -> catégorie suivante & nouveau cycle
             self.refresh_category_locks()
-            self.cat_index = CATEGORIES.index(self.next_category)
+            self.cat_index = self.catalog.categories.index(self.next_category)
             self.back_to_lobby()
 
     def on_timer_expired(self) -> None:
@@ -1427,9 +1514,9 @@ class Room:
             "duration": self.duration,
             "speed": self.speed,
             "voting_enabled": self.voting_enabled,
-            "categories": CATEGORIES,
+            "categories": self.catalog.categories,
             "available_categories": self.available_categories(),
-            "played_categories": [c for c in CATEGORIES if c in self.played_categories],
+            "played_categories": [c for c in self.catalog.categories if c in self.played_categories],
             "votes": self.vote_counts(),
             "beginner_count": b_count,
             "beginner_total": b_total,
@@ -1479,9 +1566,9 @@ class Room:
             "timer": max(0, int(self.timer)),
             "duration": self.duration,
             "voting_enabled": self.voting_enabled,
-            "categories": CATEGORIES,
+            "categories": self.catalog.categories,
             "available_categories": self.available_categories(),
-            "played_categories": [c for c in CATEGORIES if c in self.played_categories],
+            "played_categories": [c for c in self.catalog.categories if c in self.played_categories],
             "votes": self.vote_counts(),
             "beginner_count": b_count,
             "beginner_total": b_total,
@@ -2132,7 +2219,10 @@ async def handle_tv_command(
 ) -> None:
     global LAST_PUSH_STATUS
     cmd = str(msg.get("type") or msg.get("cmd") or "").upper()
-    if cmd == "NEXT":
+    if cmd == "SET_ACCOUNT":
+        if current.set_account(_account_from_token(str(msg.get("token") or ""))):
+            await current.broadcast()
+    elif cmd == "NEXT":
         current.advance()
         await current.broadcast()
     elif cmd == "TOGGLE_SPEED":
@@ -2156,7 +2246,7 @@ async def handle_tv_command(
         if not current.game_logged and current.game_player_stats:
             current.finalize_and_push_stats()
         current.refresh_category_locks()
-        current.cat_index = CATEGORIES.index(current.next_category)
+        current.cat_index = current.catalog.categories.index(current.next_category)
         if current.joined_players():
             current.start_game()
         else:
@@ -2379,8 +2469,12 @@ def _get_or_create_tv_room(room_param: str | None) -> Room:
 
 
 @app.get("/api/tv/state")
-async def api_tv_state(request: Request, room: str | None = None) -> dict[str, Any]:
+async def api_tv_state(
+    request: Request, room: str | None = None, account_token: str | None = None
+) -> dict[str, Any]:
     current = _get_or_create_tv_room(room)
+    if account_token is not None:
+        current.set_account(_account_from_token(account_token))
     tv_ip = _extract_client_ip(request)
     if tv_ip and tv_ip != "Inconnue":
         current.session_ip = tv_ip
@@ -2394,6 +2488,8 @@ async def api_tv_state(request: Request, room: str | None = None) -> dict[str, A
 @app.post("/api/tv/cmd")
 async def api_tv_cmd(request: Request, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     current = _get_or_create_tv_room(str(body.get("room") or ""))
+    if "account_token" in body:
+        current.set_account(_account_from_token(str(body.get("account_token") or "")))
     tv_ip = _extract_client_ip(request)
     if tv_ip and tv_ip != "Inconnue":
         current.session_ip = tv_ip
@@ -2472,9 +2568,13 @@ async def api_player_cmd(
 
 
 @app.websocket("/ws/tv")
-async def ws_tv(websocket: WebSocket, room: str | None = None) -> None:
+async def ws_tv(
+    websocket: WebSocket, room: str | None = None, account_token: str | None = None
+) -> None:
     await websocket.accept()
     current = _get_or_create_tv_room(room)
+    if account_token is not None:
+        current.set_account(_account_from_token(account_token))
 
     tv_ip = _extract_client_ip(websocket)
     if tv_ip and tv_ip != "Inconnue":
