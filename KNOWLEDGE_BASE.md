@@ -336,6 +336,18 @@ uvicorn server:app --host 0.0.0.0 --port 8000
 - Ouvrir l'écran TV : `http://localhost:8000/`
 - Tester un mobile manuellement : `http://localhost:8000/?room=CODE5`
 
+### Architecture recommandée : pages sur Vercel, jeu sur Render
+Sur Vercel, plusieurs instances serverless peuvent tourner en parallèle, chacune avec sa propre copie en mémoire des salles : une même partie peut alors se désynchroniser (questions répétées, chrono, scores). On sépare donc :
+- **Vercel** sert les pages (`/`) et les fichiers statiques (vidéo `fond-quiz.mp4`, scripts) via son CDN : c'est l'essentiel des données transférées.
+- **Render** fait tourner le serveur de jeu unique (`uvicorn`, WebSockets) qui garde l'état de **toutes** les salles en parallèle (un code par TV). Il n'échange que de petits messages JSON.
+
+Réglages :
+- Vercel → variable d'environnement `GAME_SERVER_URL=https://<service>.onrender.com` (sans `/` final), puis redéployer. `GET /` injecte cette adresse dans la page (`window.QUIZ_GAME_SERVER`) ; les appels `/api/*` et `/ws/*` partent alors vers Render en WebSocket (le mode HTTP Polling n'est plus forcé sur `*.vercel.app`).
+- Render → CORS autorisé par défaut pour `https://quiz-arena-live.vercel.app` et ses aperçus (`quiz-arena-live-*.vercel.app`). Autre domaine : `CORS_ALLOW_ORIGINS=https://mon-domaine.com,https://autre.com`.
+- Sans `GAME_SERVER_URL`, tout fonctionne comme avant sur la même origine (Render seul, local).
+- `GET /health` indique `instance` (identifiant du processus) et `game_server`. Les logs `[quiz][instance=…]` tracent la création des salles et le démarrage des parties.
+- Plan gratuit Render : le service s'endort après ~15 min sans requête ; la première connexion peut prendre ~1 min. Une TV ouverte le garde éveillé.
+
 ### Configuration Render
 - **Build Command** : `pip install -r requirements.txt`
 - **Start Command** : ``uvicorn server:app --host 0.0.0.0 --port $PORT``

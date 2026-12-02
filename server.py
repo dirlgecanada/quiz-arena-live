@@ -28,7 +28,8 @@ except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore[assignment]
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1868,10 +1869,37 @@ def _fetch_simplebooth_sync(gallery_code: str, limit: int = 50) -> list[dict[str
 app = FastAPI(title="Laser Quiz")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+# Architecture séparée : les pages (et la vidéo) sont servies par Vercel, le jeu
+# tourne sur un seul serveur (Render) qui garde l'état de toutes les salles.
+#   - côté Vercel : GAME_SERVER_URL=https://<service>.onrender.com
+#   - côté Render : CORS_ALLOW_ORIGINS=https://quiz-arena-live.vercel.app (optionnel)
+GAME_SERVER_URL = os.environ.get("GAME_SERVER_URL", "").strip().rstrip("/")
+if GAME_SERVER_URL and not re.match(r"^https?://[A-Za-z0-9.-]+(:\d+)?$", GAME_SERVER_URL):
+    print(f"[quiz] GAME_SERVER_URL ignorée (format invalide) : {GAME_SERVER_URL!r}", flush=True)
+    GAME_SERVER_URL = ""
+CORS_ALLOW_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",")
+    if o.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ALLOW_ORIGINS,
+    # Domaine de production et aperçus Vercel du projet.
+    allow_origin_regex=r"https://quiz-arena-live(-[a-z0-9-]+)?\.vercel\.app",
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+_INDEX_HTML: str | None = None
+
 
 @app.get("/")
-async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+async def index() -> HTMLResponse:
+    global _INDEX_HTML
+    if _INDEX_HTML is None:
+        _INDEX_HTML = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = _INDEX_HTML.replace("__QUIZ_GAME_SERVER__", GAME_SERVER_URL)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
@@ -1879,6 +1907,7 @@ async def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "instance": INSTANCE_ID,
+        "game_server": GAME_SERVER_URL or "même origine",
         "rooms": len(rooms),
         "questions": len(QUESTIONS),
     }
