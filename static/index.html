@@ -326,6 +326,11 @@
     let ws = null;
     let state = null;
     let roomCode = localStorage.getItem("qal_tv_room") || "";
+    // Le code de salle réel est fixé par le serveur de jeu (message "room" ou
+    // réponse HTTP). Les QR de jumelage (Régie, déblocage) attendent ce code pour
+    // ne jamais pointer vers une autre salle que celle affichée sur la TV.
+    let resolveRoomReady = null;
+    const roomReady = new Promise((resolve) => { resolveRoomReady = resolve; });
     let lastKey = "";
     let miniQrFor = "";
     let confettiTimer = null;
@@ -1101,6 +1106,7 @@
         if (room !== roomCode) { lastKey = ""; miniQrFor = ""; }
         roomCode = room;
         localStorage.setItem("qal_tv_room", roomCode);
+        resolveRoomReady(roomCode);
       }
       if (st) {
         state = st;
@@ -1173,7 +1179,14 @@
           if (msg.room !== roomCode) { lastKey = ""; miniQrFor = ""; }
           roomCode = msg.room;
           localStorage.setItem("qal_tv_room", roomCode);
+          resolveRoomReady(roomCode);
         } else if (msg.type === "state") {
+          // La salle à laquelle la connexion est attachée fait foi.
+          if (msg.room && msg.room !== roomCode) {
+            lastKey = ""; miniQrFor = "";
+            roomCode = msg.room;
+            localStorage.setItem("qal_tv_room", roomCode);
+          }
           state = msg;
           render();
         }
@@ -1248,6 +1261,10 @@
       box.innerHTML = `<div class="text-xs text-slate-600 font-bold py-6 text-center">QR…</div>`;
       pairTimers[containerId] = -1;
       try {
+        // TV déjà connectée : on attend le code de salle confirmé par le serveur.
+        // (Écran verrouillé : pas encore de connexion, le QR fixe lui-même la salle.)
+        if (tvStarted) await roomReady;
+        if (pairTimers[containerId] !== -1) return;
         const res = await fetch(API_BASE + "/api/auth/pair-create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -1259,11 +1276,14 @@
           box.innerHTML = `<div class="text-xs text-rose-600 font-bold p-2 text-center">Erreur QR</div>`;
           return;
         }
-        if (data.room && data.room !== roomCode) {
+        // QR arrêté entre-temps (ex. écran débloqué) : sa salle ne doit pas remplacer celle de la TV.
+        if (pairTimers[containerId] !== -1) return;
+        // Avant la connexion de la TV seulement : le QR fixe la salle à rejoindre.
+        // Ensuite, c'est la salle de la connexion en cours qui fait foi.
+        if (!tvStarted && data.room && data.room !== roomCode) {
           roomCode = data.room;
           localStorage.setItem("qal_tv_room", roomCode);
         }
-        if (pairTimers[containerId] !== -1) return;
         const authUrl = `${window.location.origin}/?tv_auth=${encodeURIComponent(data.pair_code)}&target=${encodeURIComponent(target)}`;
         renderQRCode(box, authUrl, 256);
 
