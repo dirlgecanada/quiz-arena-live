@@ -16,6 +16,7 @@ import re
 import secrets
 import tempfile
 import time
+import uuid
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -27,7 +28,8 @@ except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore[assignment]
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -424,6 +426,19 @@ def load_questions(path: Path = QUESTIONS_FILE) -> list[dict[str, Any]]:
 
 
 SYS_RNG = random.SystemRandom()
+# Identifiant de ce processus serveur : sur Vercel, plusieurs instances peuvent
+# tourner en parallèle, chacune avec sa propre copie (en mémoire) des salles.
+INSTANCE_ID = uuid.uuid4().hex[:8]
+
+
+def log_event(message: str) -> None:
+    """Trace visible dans les logs Vercel / Render (stdout)."""
+    print(f"[quiz][instance={INSTANCE_ID}] {message}", flush=True)
+
+
+def _question_key(text: str) -> str:
+    """Clé normalisée d'une question (casse, espaces) pour éviter les doublons."""
+    return re.sub(r"\s+", " ", str(text)).strip().lower()
 MIX_CATEGORY = "Mix Aléatoire"
 
 class QuestionCatalog:
@@ -582,6 +597,9 @@ class Room:
         self.active_difficulty = "standard"
         self.seen_questions: set[str] = set()
         self.questions: list[dict[str, Any]] = []
+        # Nombre de parties lancées par (catégorie, difficulté) : sert de graine
+        # pour que deux instances serveur tirent la même série de questions.
+        self.draw_counts: dict[tuple[str, str], int] = {}
         self.q_index = -1
         self.counts = [0, 0, 0, 0]
         self.choice_players: list[list[dict[str, Any]]] = [[], [], [], []]
@@ -627,6 +645,7 @@ class Room:
         self.cat_index = 0
         self.played_categories.clear()
         self.seen_questions.clear()
+        self.draw_counts.clear()
         for p in self.players.values():
             if p.vote_category not in new_catalog.categories:
                 p.vote_category = None
@@ -858,25 +877,52 @@ class Room:
         if phase == "QUESTION":
             self.plan_bots_for_question()
 
-    def _draw_questions(self, pool: list[dict[str, Any]], k: int) -> list[dict[str, Any]]:
-        unseen = [q for q in pool if q["q"] not in self.seen_questions]
-        seen = [q for q in pool if q["q"] in self.seen_questions]
-        SYS_RNG.shuffle(unseen)
+    def _draw_rng(self, pool_id: tuple[str, str]) -> random.Random:
+        """RNG déterministe par salle / compte / catégorie / numéro de partie.
+
+        Sur Vercel, la même salle peut exister sur plusieurs instances : avec une
+        graine commune, elles tirent les mêmes questions dans le même ordre (et
+        les mêmes positions de réponses) au lieu de séries indépendantes.
+        """
+        n = self.draw_counts.get(pool_id, 0)
+        self.draw_counts[pool_id] = n + 1
+        seed_src = f"{self.code}|{self.account.lower()}|{pool_id[0]}|{pool_id[1]}|{n}"
+        seed = int.from_bytes(hashlib.sha256(seed_src.encode("utf-8")).digest()[:8], "big")
+        return random.Random(seed)  # nosec B311
+
+    def _draw_questions(
+        self,
+        pool: list[dict[str, Any]],
+        k: int,
+        pool_id: tuple[str, str] = ("", ""),
+    ) -> list[dict[str, Any]]:
+        rng = self._draw_rng(pool_id)
+        # Dédoublonnage défensif : une même question ne peut jamais être tirée deux fois.
+        unique_pool: list[dict[str, Any]] = []
+        pool_keys: set[str] = set()
+        for q in pool:
+            key = _question_key(q["q"])
+            if key not in pool_keys:
+                pool_keys.add(key)
+                unique_pool.append(q)
+        k = min(k, len(unique_pool))
+        unseen = [q for q in unique_pool if _question_key(q["q"]) not in self.seen_questions]
+        seen = [q for q in unique_pool if _question_key(q["q"]) in self.seen_questions]
+        rng.shuffle(unseen)
         if len(unseen) >= k:
             chosen = unseen[:k]
         else:
             chosen = list(unseen)
-            pool_keys = {q["q"] for q in pool}
             self.seen_questions.difference_update(pool_keys)
-            SYS_RNG.shuffle(seen)
+            rng.shuffle(seen)
             chosen.extend(seen[: k - len(chosen)])
-        self.seen_questions.update(q["q"] for q in chosen)
-        SYS_RNG.shuffle(chosen)
+        self.seen_questions.update(_question_key(q["q"]) for q in chosen)
+        rng.shuffle(chosen)
 
         result = []
         for q in chosen:
             indexed = list(enumerate(q["options"]))
-            SYS_RNG.shuffle(indexed)
+            rng.shuffle(indexed)
             new_options = [opt for _, opt in indexed]
             orig_opts_en = q.get("options_en") or q["options"]
             new_options_en = [orig_opts_en[orig_i] for orig_i, _ in indexed]
@@ -1003,7 +1049,17 @@ class Room:
             self.catalog.by_cat_diff.get((self.category, self.active_difficulty))
             or self.catalog.by_category.get(self.category, self.catalog.questions)
         )
-        self.questions = self._draw_questions(pool, min(QUESTIONS_PER_GAME, len(pool)))
+        self.questions = self._draw_questions(
+            pool,
+            min(QUESTIONS_PER_GAME, len(pool)),
+            (self.category, self.active_difficulty),
+        )
+        log_event(
+            f"salle={self.code} compte={self.account or '-'} partie démarrée "
+            f"catégorie={self.category} difficulté={self.active_difficulty} "
+            f"questions={len(self.questions)} "
+            f"distinctes={len({_question_key(q['q']) for q in self.questions})}"
+        )
         self.q_index = 0
         self.fastest_record = None
         self.round_events = []
@@ -1509,6 +1565,7 @@ class Room:
         return {
             "type": "state",
             "room": self.code,
+            "instance": INSTANCE_ID,
             "phase": self.phase,
             "timer": max(0, int(self.timer)),
             "duration": self.duration,
@@ -1812,15 +1869,48 @@ def _fetch_simplebooth_sync(gallery_code: str, limit: int = 50) -> list[dict[str
 app = FastAPI(title="Laser Quiz")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+# Architecture séparée : les pages (et la vidéo) sont servies par Vercel, le jeu
+# tourne sur un seul serveur (Render) qui garde l'état de toutes les salles.
+#   - côté Vercel : GAME_SERVER_URL=https://<service>.onrender.com
+#   - côté Render : CORS_ALLOW_ORIGINS=https://quiz-arena-live.vercel.app (optionnel)
+GAME_SERVER_URL = os.environ.get("GAME_SERVER_URL", "").strip().rstrip("/")
+if GAME_SERVER_URL and not re.match(r"^https?://[A-Za-z0-9.-]+(:\d+)?$", GAME_SERVER_URL):
+    print(f"[quiz] GAME_SERVER_URL ignorée (format invalide) : {GAME_SERVER_URL!r}", flush=True)
+    GAME_SERVER_URL = ""
+CORS_ALLOW_ORIGINS = [
+    o.strip().rstrip("/")
+    for o in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",")
+    if o.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ALLOW_ORIGINS,
+    # Domaine de production et aperçus Vercel du projet.
+    allow_origin_regex=r"https://quiz-arena-live(-[a-z0-9-]+)?\.vercel\.app",
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+_INDEX_HTML: str | None = None
+
 
 @app.get("/")
-async def index() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+async def index() -> HTMLResponse:
+    global _INDEX_HTML
+    if _INDEX_HTML is None:
+        _INDEX_HTML = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    html = _INDEX_HTML.replace("__QUIZ_GAME_SERVER__", GAME_SERVER_URL)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
 async def health() -> dict[str, Any]:
-    return {"status": "ok", "rooms": len(rooms), "questions": len(QUESTIONS)}
+    return {
+        "status": "ok",
+        "instance": INSTANCE_ID,
+        "game_server": GAME_SERVER_URL or "même origine",
+        "rooms": len(rooms),
+        "questions": len(QUESTIONS),
+    }
 
 
 LOGO_REMOTE_URL = "https://lasergame-evolution.ca/wp-content/uploads/2025/01/CANADA-vector-logo-color-bl-black-copie-01.png"
@@ -2465,6 +2555,7 @@ def _get_or_create_tv_room(room_param: str | None) -> Room:
             code = generate_code()
         current = Room(code)
         rooms[code] = current
+        log_event(f"salle={code} créée (TV)")
     return current
 
 
@@ -2510,6 +2601,7 @@ async def api_player_state(
     if r_obj is None and IS_VERCEL and len(clean_room) == CODE_LENGTH:
         r_obj = Room(clean_room)
         rooms[clean_room] = r_obj
+        log_event(f"salle={clean_room} recréée depuis une requête joueur (état vierge)")
     if r_obj is None:
         return {
             "ok": False,
@@ -2544,6 +2636,7 @@ async def api_player_cmd(
     if r_obj is None and IS_VERCEL and len(clean_room) == CODE_LENGTH:
         r_obj = Room(clean_room)
         rooms[clean_room] = r_obj
+        log_event(f"salle={clean_room} recréée depuis une requête joueur (état vierge)")
     if r_obj is None:
         return {
             "ok": False,
