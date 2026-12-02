@@ -255,6 +255,13 @@ Les navigateurs intégrés des téléviseurs Samsung Tizen disposent de CPU/GPU 
 
 ---
 
+### Quiz privés par compte client (ex. `Desjardins`)
+- Le compte **`Desjardins`** (rôle `user`, mot de passe par défaut `LGE`, modifiable via `DESJARDINS_DEFAULT_PASSWORD` ou depuis la régie) débloque la page TV comme `LGE`.
+- `ACCOUNT_QUESTION_FILES` associe un compte à un fichier de questions ([questions_desjardins.json](questions_desjardins.json) : catégories `Desjardins` (20 questions) et `Québec` (10 questions), en français uniquement).
+- Quand la TV est débloquée avec ce compte, la salle utilise un `QuestionCatalog` dédié : les catégories privées apparaissent en **1re et 2e position**, suivies des catégories standard et de `Mix Aléatoire`. Les autres comptes ne voient jamais ces quiz.
+- La TV transmet son jeton de compte (`qal_account_token`) via `account_token` sur `/ws/tv`, `/api/tv/state`, `/api/tv/cmd` et la commande `SET_ACCOUNT`. Une requête sans `account_token` (ex. régie mobile) ne modifie pas le compte de la salle.
+- Un compte client absent d'un `auth_config.json` existant est ajouté automatiquement au chargement (`EXTRA_DEFAULT_USERS`).
+
 ## 11. Référence API (HTTP, WebSocket & Stockage client)
 
 ### Routes HTTP
