@@ -1090,6 +1090,17 @@
       }
     }
 
+    // Diagnostic Vercel : chaque instance serveur garde sa propre copie de la salle.
+    let lastServerInstance = null;
+    function noteServerInstance(state) {
+      const inst = state && state.instance;
+      if (!inst) return;
+      if (lastServerInstance && inst !== lastServerInstance) {
+        console.warn(`[quiz] Changement d'instance serveur : ${lastServerInstance} -> ${inst} (phase ${state.phase}, question ${state.q_index + 1})`);
+      }
+      lastServerInstance = inst;
+    }
+
     async function pollTvHttpOnce() {
       try {
         const qs = `?account_token=${encodeURIComponent(accountToken)}` + (roomCode ? `&room=${encodeURIComponent(roomCode)}` : "");
@@ -1097,6 +1108,7 @@
         const data = await res.json();
         if (res.ok && data && data.ok) {
           setText("conn", "🟢 Connecté");
+          noteServerInstance(data.state);
           applyTvPayload(data.room, data.state);
         }
       } catch (_) {
