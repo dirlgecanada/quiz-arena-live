@@ -231,6 +231,8 @@ Les navigateurs intégrés des téléviseurs Samsung Tizen disposent de CPU/GPU 
 - **Configuration du Webhook** :
   - **Préconfiguré par défaut dans le code (`DEFAULT_SHEETS_WEBHOOK_URL`)** : pointe directement vers l'URL Apps Script (`https://script.google.com/macros/s/AKfycbzN4UOWzIC1JEsIYFr8qXAXBHSxTjqnuqgX5cdBENIBi-owIYLAk835w5lO_Zz5SpszpA/exec`), utilisable sans aucune configuration manuelle sur Render.
   - Surchargeable à tout moment via `GOOGLE_SHEETS_WEBHOOK_URL` ou l'encart **📊 Stats Google Drive** de la Régie TV (`SET_SHEETS_WEBHOOK` / `TEST_SHEETS_PUSH`).
+  - **Depuis la séparation Vercel / Render, les parties tournent sur Render** : c'est donc Render qui envoie les stats. `GOOGLE_SHEETS_WEBHOOK_URL` doit être définie dans les variables d'environnement **du service Render** (celle de Vercel ne sert plus). Une URL enregistrée depuis la Régie est stockée dans un fichier local de Render, effacé à chaque redéploiement ou redémarrage : préférer la variable d'environnement.
+  - Chaque envoi est essayé jusqu'à 3 fois, puis tracé dans les logs Render : `stats Sheets OK|ÉCHEC game_id=… ligne=[…]`. La ligne complète y figure, ce qui permet de la recopier dans le Sheet si l'envoi a échoué. Au démarrage, une ligne `webhook stats Sheets : … (source : …)` indique quelle URL est utilisée, et `GET /health` renvoie `sheets_webhook` (provenance de l'URL).
 
 ---
 

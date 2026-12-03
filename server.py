@@ -94,6 +94,7 @@ STATS_HEADERS = [
     "Combien de partages de stats",
 ]
 GAME_LOGS_HISTORY: list[dict[str, Any]] = []
+SHEETS_PUSH_ATTEMPTS = 3
 LAST_PUSH_STATUS: dict[str, Any] = {
     "ok": None,
     "message": "Aucun envoi effectué",
@@ -292,18 +293,30 @@ def _extract_client_ip(conn: Request | WebSocket) -> str:
     return "Inconnue"
 
 
-def get_sheets_webhook_url() -> str:
+def get_sheets_webhook_source() -> tuple[str, str]:
+    """URL du webhook et sa provenance : « Régie » (fichier), « env » ou « défaut »."""
     for cfg_file in (STATS_CONFIG_FILE, BASE_DIR / "stats_config.json"):
         if cfg_file.exists():
             try:
                 data = json.loads(cfg_file.read_text(encoding="utf-8"))
                 url = str(data.get("webhook_url") or "").strip()
                 if url:
-                    return url
+                    return url, "Régie"
             except Exception:
                 pass
     env_url = os.environ.get("GOOGLE_SHEETS_WEBHOOK_URL", "").strip()
-    return env_url or DEFAULT_SHEETS_WEBHOOK_URL
+    if env_url:
+        return env_url, "env GOOGLE_SHEETS_WEBHOOK_URL"
+    return DEFAULT_SHEETS_WEBHOOK_URL, "défaut (code)"
+
+
+def get_sheets_webhook_url() -> str:
+    return get_sheets_webhook_source()[0]
+
+
+def _mask_webhook_url(url: str) -> str:
+    """Affiche le début et la fin de l'URL seulement (jamais l'URL complète dans les logs)."""
+    return url if len(url) <= 40 else f"{url[:34]}…{url[-8:]}"
 
 
 def set_sheets_webhook_url(url: str) -> str:
@@ -376,7 +389,21 @@ async def push_game_stats_async(payload: dict[str, Any]) -> dict[str, Any]:
             "at": _now_quebec_str(),
         }
         return LAST_PUSH_STATUS
-    ok, msg = await asyncio.to_thread(_push_sheets_sync, webhook_url, payload)
+    # Quelques essais espacés : Apps Script renvoie parfois une erreur passagère.
+    ok, msg = False, ""
+    for attempt in range(1, SHEETS_PUSH_ATTEMPTS + 1):
+        ok, msg = await asyncio.to_thread(_push_sheets_sync, webhook_url, payload)
+        if ok:
+            break
+        if attempt < SHEETS_PUSH_ATTEMPTS:
+            await asyncio.sleep(2 * attempt)
+    # Trace dans les logs Render : permet de vérifier l'envoi et, au besoin,
+    # de recopier la ligne à la main dans le Google Sheet.
+    log_event(
+        f"stats Sheets {'OK' if ok else 'ÉCHEC'} game_id={payload.get('game_id')} "
+        f"essais={attempt} message={msg!r} "
+        f"ligne={json.dumps(payload.get('row') or [], ensure_ascii=False)}"
+    )
     LAST_PUSH_STATUS = {
         "ok": ok,
         "message": msg,
@@ -1892,6 +1919,9 @@ app.add_middleware(
 )
 _INDEX_HTML: str | None = None
 
+_webhook_url, _webhook_source = get_sheets_webhook_source()
+log_event(f"webhook stats Sheets : {_mask_webhook_url(_webhook_url)} (source : {_webhook_source})")
+
 
 @app.get("/")
 async def index() -> HTMLResponse:
@@ -1908,6 +1938,7 @@ async def health() -> dict[str, Any]:
         "status": "ok",
         "instance": INSTANCE_ID,
         "game_server": GAME_SERVER_URL or "même origine",
+        "sheets_webhook": get_sheets_webhook_source()[1],
         "rooms": len(rooms),
         "questions": len(QUESTIONS),
     }
