@@ -902,6 +902,10 @@
     $("pwd-new-input").onkeydown = (e) => { if (e.key === "Enter") saveManagedPassword(); };
     $("btn-sheets-save").onclick = () => {
       const url = ($("sheets-webhook-input").value || "").trim();
+      const question = url
+        ? `Remplacer le webhook des stats par :\n${url}\n\nToutes les prochaines parties enverront leurs stats à cette adresse.`
+        : "Revenir au webhook des stats par défaut ?";
+      if (!window.confirm(question)) return;
       send("SET_SHEETS_WEBHOOK", { webhook_url: url });
     };
     $("btn-sheets-test").onclick = () => {
@@ -3210,7 +3214,14 @@
         $("mr-pwd-panel").classList.toggle("hidden");
         setText("mr-pwd-fb", "");
       };
-      $("mr-sheets-save").onclick = () => sendTv("SET_SHEETS_WEBHOOK", { webhook_url: ($("mr-webhook").value || "").trim() });
+      $("mr-sheets-save").onclick = () => {
+        const url = ($("mr-webhook").value || "").trim();
+        const question = url
+          ? `Remplacer le webhook des stats par :\n${url}\n\nToutes les prochaines parties enverront leurs stats à cette adresse.`
+          : "Revenir au webhook des stats par défaut ?";
+        if (!window.confirm(question)) return;
+        sendTv("SET_SHEETS_WEBHOOK", { webhook_url: url });
+      };
       $("mr-sheets-test").onclick = () => { setText("mr-sheets-status", "Test en cours…"); sendTv("TEST_SHEETS_PUSH"); };
       $("mr-pwd-save").onclick = async () => {
         setText("mr-pwd-fb", "");
