@@ -707,7 +707,7 @@
             <h2 class="text-2xl sm:text-3xl font-black">🔒 Quiz Verrouillé</h2>
             <p class="text-xs sm:text-sm opacity-75">Connectez-vous avec le compte <b>LGE</b> pour débloquer la page et lancer le quiz.</p>
             <div class="flex flex-col gap-2.5 text-left">
-              <input id="lock-user" value="LGE" placeholder="Identifiant (ex : LGE)" class="w-full rounded-xl bg-slate-800 border border-white/15 px-4 py-2.5 sm:py-3 text-base font-bold text-white outline-none focus:ring-2 ring-amber-400" />
+              <input id="lock-user" value="" placeholder="Identifiant" autocomplete="off" class="w-full rounded-xl bg-slate-800 border border-white/15 px-4 py-2.5 sm:py-3 text-base font-bold text-white outline-none focus:ring-2 ring-amber-400" />
               <input id="lock-pass" type="password" placeholder="Mot de passe" class="w-full rounded-xl bg-slate-800 border border-white/15 px-4 py-2.5 sm:py-3 text-base font-bold text-white outline-none focus:ring-2 ring-amber-400" />
             </div>
             <button id="lock-submit" class="w-full rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black py-2.5 sm:py-3 text-base sm:text-lg shadow-xl active:scale-95 transition">
@@ -718,7 +718,7 @@
           <div class="bg-white/5 border border-white/10 rounded-2xl p-4 sm:p-5 flex flex-col items-center gap-2.5 sm:gap-3 text-center">
             <div class="text-sm font-black text-amber-300">📱 Débloquer avec un cellulaire</div>
             <div class="bg-white p-2.5 sm:p-3 rounded-2xl w-36 h-36 sm:w-44 sm:h-44 mx-auto flex items-center justify-center"><div id="lock-qr" class="w-full"></div></div>
-            <p class="text-xs opacity-75 leading-snug">Scannez et validez le mot de passe <b>LGE</b> ou <b>AdminLGE</b> sur votre téléphone.</p>
+            <p class="text-xs opacity-75 leading-snug">Scannez et validez le mot de passe sur votre téléphone.</p>
             <button id="lock-qr-refresh" class="text-xs bg-white/10 hover:bg-white/20 rounded-xl px-3 py-1.5 font-bold">🔄 Nouveau QR</button>
           </div>
         </div>
