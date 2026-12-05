@@ -12,6 +12,7 @@
 | Fichier | Rôle principal | Détails clés |
 | --- | --- | --- |
 | [server.py](server.py) | Serveur FastAPI, boucle d'horloge, WebSockets, proxy Simple Booth & push Google Sheets | Titre `FastAPI(title="Laser Quiz")`, gestion des salles (`Room`), joueurs (`Player`), tirage non répétitif, gamification, nettoyage AFK/déconnexion, cache photobooth et suivi KPI fin de partie |
+| [keepalive_schedule.py](keepalive_schedule.py) | Heures d'ouverture du keep-alive Render | `DEFAULT_SCHEDULE` (tous les jours 9 h–minuit, `America/Toronto`), surcharge `KEEPALIVE_SCHEDULE`, utilisé par `/health` et le workflow `keep-render-awake.yml` |
 | [static/index.html](static/index.html) | Interface SPA unique (TV, Mobile Joueur & Régie Staff) | Routage automatique par URL (`?tv_auth=...` -> `initStaffAuth()`, `?room=XXXXX` -> `initPlayer()`, sinon `initTV()`). Stack CDN : Tailwind CSS (`https://cdn.tailwindcss.com`), QRCode.js (`1.0.0`), `canvas-confetti` (`1.9.3`) |
 | [questions.json](questions.json) | Banque de questions structurée | **300 questions uniques** : 5 catégories de base × 2 niveaux (`standard` et `debutant`) × 30 questions |
 | [google_sheets_webhook.gs](google_sheets_webhook.gs) | Script Google Apps Script (Webhook Drive) | À coller dans *Extensions → Apps Script* du Google Sheet cible (`1ZJ-sDjjC74DrQmhNJDXOargA7OH-4HJJ2ecenpQX0sI`) pour recevoir et mettre à jour les 6 colonnes KPI automatiquement |
@@ -346,9 +347,10 @@ Réglages :
 - Render → CORS autorisé par défaut pour `https://quiz-arena-live.vercel.app` et ses aperçus (`quiz-arena-live-*.vercel.app`). Autre domaine : `CORS_ALLOW_ORIGINS=https://mon-domaine.com,https://autre.com`.
 - Sans `GAME_SERVER_URL`, tout fonctionne comme avant sur la même origine (Render seul, local).
 - `GET /health` indique `instance` (identifiant du processus) et `game_server`. Les logs `[quiz][instance=…]` tracent la création des salles et le démarrage des parties.
-- Plan gratuit Render : le service s'endort après ~15 min sans requête ; la première connexion peut prendre ~1 min. Deux mécanismes le gardent éveillé :
-  - chaque page ouverte appelle `/health` toutes les 14 min ;
-  - le workflow [.github/workflows/keep-render-awake.yml](.github/workflows/keep-render-awake.yml) appelle `/health` toutes les 14 min, même sans écran ouvert. Il lit la variable de dépôt GitHub `GAME_SERVER_URL` (Settings → Secrets and variables → Actions → Variables) et ne fait rien si elle est absente. GitHub peut retarder les tâches planifiées de quelques minutes et les désactive après 60 jours sans activité sur le dépôt.
+- Plan gratuit Render : le service s'endort après ~15 min sans requête ; la première connexion peut prendre ~1 min. Deux mécanismes le gardent éveillé, **uniquement pendant les heures d'ouverture** (par défaut tous les jours de 9 h à minuit, heure de Toronto, avec un réveil 15 min avant l'ouverture ; hors plage le service s'endort pour économiser les heures Render) :
+  - la plage est définie dans [keepalive_schedule.py](keepalive_schedule.py) (`DEFAULT_SCHEDULE`) ou par la variable `KEEPALIVE_SCHEDULE`, format `lun-ven 15:00-23:00; sam-dim 10:00-24:00` (jours `lun mar mer jeu ven sam dim`, `24:00` = minuit, fin avant début = déborde sur le lendemain, `toujours` / `jamais`) ;
+  - chaque page ouverte appelle `/health` toutes les 14 min ; hors plage, `/health` renvoie `keepalive_wait_s` (secondes avant la réouverture) et la page attend sans pinguer. Variable à définir côté **Render** pour changer la plage ;
+  - le workflow [.github/workflows/keep-render-awake.yml](.github/workflows/keep-render-awake.yml) appelle `/health` toutes les 14 min, même sans écran ouvert, si `python3 keepalive_schedule.py` confirme la plage (lancement manuel : ping forcé). Variable `KEEPALIVE_SCHEDULE` à définir côté **GitHub** (même endroit que `GAME_SERVER_URL`). Il lit la variable de dépôt GitHub `GAME_SERVER_URL` (Settings → Secrets and variables → Actions → Variables) et ne fait rien si elle est absente. GitHub peut retarder les tâches planifiées de quelques minutes et les désactive après 60 jours sans activité sur le dépôt.
   - 750 h gratuites par mois chez Render : un seul service allumé 24 h/24 tient (~744 h), pas deux.
 
 ### Configuration Render

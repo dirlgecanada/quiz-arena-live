@@ -27,6 +27,11 @@ try:
 except ImportError:  # pragma: no cover
     ZoneInfo = None  # type: ignore[assignment]
 
+try:
+    import keepalive_schedule
+except ImportError:  # pragma: no cover - module absent du bundle : toujours actif
+    keepalive_schedule = None  # type: ignore[assignment]
+
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -1910,6 +1915,10 @@ async def health() -> dict[str, Any]:
         "game_server": GAME_SERVER_URL or "même origine",
         "rooms": len(rooms),
         "questions": len(QUESTIONS),
+        # Délai (s) avant le prochain ping d'un écran ouvert : 0 = plage
+        # d'ouverture active, on garde le rythme de 14 min ; sinon on attend
+        # la réouverture et le serveur peut s'endormir (voir keepalive_schedule.py).
+        "keepalive_wait_s": keepalive_schedule.seconds_until_active() if keepalive_schedule else 0,
     }
 
 

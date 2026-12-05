@@ -1,9 +1,12 @@
 name: Garder le serveur Render éveillé
 
 # Le plan gratuit Render endort le service après 15 min sans requête.
-# Ce ping toutes les 14 min le garde actif même quand aucun écran n'est ouvert.
-# Réglage : Settings → Secrets and variables → Actions → Variables →
-#   GAME_SERVER_URL = https://<service>.onrender.com
+# Ce ping toutes les 14 min le garde actif, même sans écran ouvert, mais
+# seulement pendant les heures d'ouverture (voir keepalive_schedule.py) :
+# hors plage, le service s'endort et économise les heures gratuites Render.
+# Réglages : Settings → Secrets and variables → Actions → Variables →
+#   GAME_SERVER_URL     = https://<service>.onrender.com
+#   KEEPALIVE_SCHEDULE  = (optionnel) ex. "lun-dim 09:00-24:00", heure de Toronto
 on:
   schedule:
     - cron: "*/14 * * * *"
@@ -17,7 +20,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: keepalive_schedule.py
+          sparse-checkout-cone-mode: false
+
+      - name: Vérifier la plage horaire
+        id: window
+        env:
+          KEEPALIVE_SCHEDULE: ${{ vars.KEEPALIVE_SCHEDULE }}
+        run: |
+          if python3 keepalive_schedule.py; then
+            echo "active=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "active=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Ping /health
+        if: steps.window.outputs.active == 'true' || github.event_name == 'workflow_dispatch'
         env:
           GAME_SERVER_URL: ${{ vars.GAME_SERVER_URL }}
         run: |
